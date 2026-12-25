@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fall Detection Bracelet Dashboard</title>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#ffffff; --ink:#1b2430; --muted:#66707d; --line:#dde2e9;
+  --ok:#1e8a4c; --ok-bg:#e2f4ea; --warn:#b26a00; --warn-bg:#fff0d6; --bad:#c62828; --bad-bg:#fde4e4;
+  --c1:#2563eb; --c2:#0f9d8a; --c3:#d97706; --c4:#9333ea;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f141b; --card:#171e27; --ink:#e7ecf2; --muted:#93a0af; --line:#2a3441;
+    --ok:#4cc380; --ok-bg:#12301f; --warn:#f0b04a; --warn-bg:#3a2a0d; --bad:#ff7b7b; --bad-bg:#3d1717;
+    --c1:#6ea0ff; --c2:#4fd1bd; --c3:#f5a93a; --c4:#c08bff;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,Helvetica,sans-serif;font-size:14px}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+h1{font-size:20px;margin:0}
+.sub{color:var(--muted);font-size:12px;margin-top:2px}
+.pill{padding:8px 16px;border-radius:999px;font-weight:bold;font-size:15px}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{font-size:12px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.big{font-size:30px;font-weight:bold;line-height:1.1}
+.unit{font-size:13px;color:var(--muted);font-weight:normal}
+.row{display:flex;justify-content:space-between;gap:8px;margin-top:6px;color:var(--muted);font-size:12px}
+.row b{color:var(--ink)}
+.charts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:12px}
+svg{width:100%;height:150px;display:block}
+.axis{stroke:var(--line);stroke-width:1}
+.lbl{fill:var(--muted);font-size:10px;font-family:Arial,Helvetica,sans-serif}
+.thr{stroke:var(--bad);stroke-dasharray:4 3;stroke-width:1}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:11px;text-transform:uppercase}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:bold}
+.tag.ok{background:var(--ok-bg);color:var(--ok)} .tag.bad{background:var(--bad-bg);color:var(--bad)} .tag.warn{background:var(--warn-bg);color:var(--warn)}
+#err{display:none;background:var(--bad-bg);color:var(--bad);padding:10px 14px;border-radius:8px;margin-bottom:12px}
+footer{color:var(--muted);font-size:11px;margin-top:14px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Fall Detection Bracelet</h1>
+      <div class="sub" id="updated">Loading...</div>
+    </div>
+    <div class="pill ok" id="status">Loading</div>
+  </header>
+  <div id="err"></div>
+
+  <div class="grid">
+    <div class="card"><h2>Heart rate</h2>
+      <div class="big" id="hr">-<span class="unit"> bpm</span></div>
+      <div class="row"><span>Signal quality</span><b id="hrq">-</b></div>
+      <div class="row"><span>Used for alerts?</span><b id="hrtrust">-</b></div>
+    </div>
+    <div class="card"><h2>Foot pressure (FSR)</h2>
+      <div class="big" id="fsr">-<span class="unit"> V</span></div>
+      <div class="row"><span>Lowest in window</span><b id="fsrmin">-</b></div>
+      <div class="row"><span>Foot on sensor</span><b id="foot">-</b></div>
+    </div>
+    <div class="card"><h2>Motion (IMU)</h2>
+      <div class="big" id="acc">-<span class="unit"> g max</span></div>
+      <div class="row"><span>Rotation max</span><b id="gyro">-</b></div>
+      <div class="row"><span>Movement (std)</span><b id="accstd">-</b></div>
+    </div>
+    <div class="card"><h2>AI decision</h2>
+      <div class="big" id="ai">-</div>
+      <div class="row"><span>Score</span><b id="aiscore">-</b></div>
+      <div class="row"><span>Source / age</span><b id="aisrc">-</b></div>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="card"><h2>FSR mean (V)</h2><svg id="c_fsr" viewBox="0 0 400 150" preserveAspectRatio="none"></svg></div>
+    <div class="card"><h2>Acceleration max (g)</h2><svg id="c_acc" viewBox="0 0 400 150" preserveAspectRatio="none"></svg></div>
+    <div class="card"><h2>Rotation max (deg/s)</h2><svg id="c_gyro" viewBox="0 0 400 150" preserveAspectRatio="none"></svg></div>
+    <div class="card"><h2>Heart rate (bpm) - only where quality is OK</h2><svg id="c_hr" viewBox="0 0 400 150" preserveAspectRatio="none"></svg></div>
+  </div>
+
+  <div class="card" style="margin-top:12px"><h2>Recent windows (30 s each)</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Time</th><th>HR</th><th>FSR</th><th>Acc max</th><th>Gyro max</th><th>Bracelet alert</th><th>Reason</th></tr></thead>
+      <tbody id="log"></tbody>
+    </table></div>
+  </div>
+  <footer>Refreshes every 15 s from ThingSpeak. Each point = a 30 s summary window uploaded by the bracelet. HR is shown but only trusted when quality &ge; 35.</footer>
+</div>
+
+<script>
+// ============ SETTINGS: fill in the READ keys (ThingSpeak > channel > API Keys > Read API Keys) ============
+const CFG = {
+  ch1: { id: 3590686, key: "1OTKYQZD1PDHYSIQ" },   // health & alerts
+  ch2: { id: 3590692, key: "X7RYCL2G99RJGAKN" },   // location & context
+  ai:  { id: 3592213, key: "R0ECP3YT60PM5E3N" },                    // AI result channel (put its READ key here)
+  results: 60,           // how many windows to load
+  refreshMs: 15000,
+  accImpact: 2.5,        // same thresholds as main.py (shown as dashed lines)
+  gyroMax: 450,
+  hrMinQuality: 35,
+  staleSeconds: 180      // no new window for this long = bracelet offline
+};
+// =====================================================================================================
+const BITS = [[1,"HR high"],[2,"HR low"],[4,"Foot weight lost"],[8,"Foot off for long"],[16,"Impact"],[32,"Fast rotation"],[64,"FSR too high"],[128,"AI alert"]];
+const $ = id => document.getElementById(id);
+const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+const fmt = (v, d) => v === null ? "-" : v.toFixed(d);
+
+async function feed(c, n) {
+  const url = "https://api.thingspeak.com/channels/" + c.id + "/feeds.json?results=" + n + "&status=true" + (c.key ? "&api_key=" + c.key : "");
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("ThingSpeak " + r.status + " for channel " + c.id);
+  const j = await r.json();
+  return (j && j.feeds) || [];
+}
+function reasons(code) {
+  const out = []; for (const [b, t] of BITS) if (code & b) out.push(t); return out.join(", ");
+}
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 90 ? s + " s ago" : Math.round(s / 60) + " min ago";
+}
+function chart(id, pts, opts) {
+  const svg = $(id), W = 400, H = 150, L = 34, R = 6, T = 8, B = 16;
+  const vals = pts.map(p => p.y).filter(v => v !== null);
+  if (!vals.length) { svg.innerHTML = '<text x="200" y="80" text-anchor="middle" class="lbl">no data</text>'; return; }
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (opts.thr !== undefined) hi = Math.max(hi, opts.thr * 1.05);
+  if (opts.min !== undefined) lo = Math.min(lo, opts.min);
+  if (opts.max !== undefined) hi = Math.max(hi, opts.max);
+  if (hi - lo < 1e-6) { hi = lo + 1; }
+  const x = i => L + (W - L - R) * (pts.length === 1 ? 0.5 : i / (pts.length - 1));
+  const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  let s = '<line class="axis" x1="' + L + '" y1="' + (H - B) + '" x2="' + (W - R) + '" y2="' + (H - B) + '"/>';
+  s += '<line class="axis" x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + (H - B) + '"/>';
+  s += '<text class="lbl" x="2" y="' + (T + 8) + '">' + hi.toFixed(opts.d) + '</text>';
+  s += '<text class="lbl" x="2" y="' + (H - B) + '">' + lo.toFixed(opts.d) + '</text>';
+  if (opts.thr !== undefined) {
+    s += '<line class="thr" x1="' + L + '" y1="' + y(opts.thr) + '" x2="' + (W - R) + '" y2="' + y(opts.thr) + '"/>';
+    s += '<text class="lbl" x="' + (L + 4) + '" y="' + (y(opts.thr) - 3) + '" style="fill:var(--bad)">alert level ' + opts.thr + '</text>';
+  }
+  let d = "", pen = false;
+  pts.forEach((p, i) => { if (p.y === null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(p.y).toFixed(1) + " "; pen = true; });
+  s += '<path d="' + d + '" fill="none" stroke="var(' + opts.color + ')" stroke-width="2" stroke-linejoin="round"/>';
+  pts.forEach((p, i) => { if (p.y !== null) s += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.y).toFixed(1) + '" r="2.2" fill="' + (p.alert ? 'var(--bad)' : 'var(' + opts.color + ')') + '"/>'; });
+  svg.innerHTML = s;
+}
+function setPill(cls, text) { const p = $("status"); p.className = "pill " + cls; p.textContent = text; }
+
+async function refresh() {
+  try {
+    $("err").style.display = "none";
+    const [f1, f2, fa] = await Promise.all([
+      feed(CFG.ch1, CFG.results), feed(CFG.ch2, CFG.results),
+      CFG.ai.key !== undefined && CFG.ai.id ? feed(CFG.ai, 5).catch(() => []) : Promise.resolve([])
+    ]);
+    if (!f1.length) throw new Error("Channel 1 has no data yet.");
+    // pair each channel-1 window with the closest channel-2 entry (same upload, a few seconds apart)
+    const t2 = f2.map(f => ({ t: Date.parse(f.created_at), f }));
+    const rows = f1.map(f => {
+      const t = Date.parse(f.created_at);
+      let best = null, bd = 1e12;
+      for (const e of t2) { const d = Math.abs(e.t - t); if (d < bd) { bd = d; best = e.f; } }
+      if (bd > 10000) best = null;
+      const q = num(f.field8);
+      return { t, label: f.status || "", bpm: num(f.field1), fsr: num(f.field2), fsrmin: num(f.field3), acc: num(f.field4),
+               gyro: num(f.field5), level: num(f.field6) || 0, code: num(f.field7) || 0, q: q === null ? 0 : q,
+               foot: best ? num(best.field4) : null, accstd: best ? num(best.field5) : null };
+    });
+    const last = rows[rows.length - 1];
+    const aiLast = fa.length ? fa[fa.length - 1] : null;
+    const aiVal = aiLast ? (num(aiLast.field1) || 0) : null;
+    const aiAge = aiLast ? Date.now() - Date.parse(aiLast.created_at) : null;
+    const age = Date.now() - last.t;
+
+    // cards
+    const hrOk = last.bpm > 0 && last.q >= CFG.hrMinQuality;
+    $("hr").innerHTML = (last.bpm > 0 ? Math.round(last.bpm) : "-") + '<span class="unit"> bpm</span>';
+    $("hrq").textContent = Math.round(last.q) + " / 100";
+    $("hrtrust").textContent = last.bpm > 0 ? (hrOk ? "Yes" : "No (weak signal)") : "No heart rate";
+    $("fsr").innerHTML = fmt(last.fsr, 2) + '<span class="unit"> V</span>';
+    $("fsrmin").textContent = fmt(last.fsrmin, 2) + " V";
+    $("foot").textContent = last.foot === null ? "-" : Math.round(last.foot * 100) + " % of the time";
+    $("acc").innerHTML = fmt(last.acc, 2) + '<span class="unit"> g max</span>';
+    $("gyro").textContent = fmt(last.gyro, 0) + " deg/s";
+    $("accstd").textContent = fmt(last.accstd, 3) + " g";
+    if (aiLast) {
+      $("ai").innerHTML = aiVal ? '<span class="tag bad" style="font-size:20px">FALL / ALERT</span>' : '<span class="tag ok" style="font-size:20px">Normal</span>';
+      $("aiscore").textContent = aiLast.field2 !== null && aiLast.field2 !== undefined ? aiLast.field2 + " / 100" : "-";
+      $("aisrc").textContent = (aiLast.status || "-") + " / " + ago(aiAge);
+    } else {
+      $("ai").textContent = "-"; $("aiscore").textContent = "-";
+      $("aisrc").textContent = CFG.ai.key ? "no answer yet" : "add the AI read key in CFG.ai.key";
+    }
+
+    // overall status
+    if (age > CFG.staleSeconds * 1000) setPill("warn", "No recent data (" + ago(age) + ")");
+    else if (last.level >= 2 || (aiVal === 1 && aiAge < 120000)) setPill("bad", "ALERT");
+    else if (last.level === 1) setPill("warn", "Pre-alert: foot off");
+    else setPill("ok", "Normal");
+    $("updated").textContent = "Last window: " + new Date(last.t).toLocaleTimeString() + " (" + ago(age) + ") - page refreshed " + new Date().toLocaleTimeString();
+
+    // charts
+    chart("c_fsr", rows.map(r => ({ y: r.fsr, alert: r.level >= 2 })), { color: "--c1", d: 1, min: 0 });
+    chart("c_acc", rows.map(r => ({ y: r.acc, alert: r.level >= 2 })), { color: "--c3", d: 1, thr: CFG.accImpact, min: 1 });
+    chart("c_gyro", rows.map(r => ({ y: r.gyro, alert: r.level >= 2 })), { color: "--c4", d: 0, thr: CFG.gyroMax, min: 0 });
+    chart("c_hr", rows.map(r => ({ y: (r.bpm > 0 && r.q >= CFG.hrMinQuality) ? r.bpm : null, alert: false })), { color: "--c2", d: 0, min: 40, max: 120 });
+
+    // table (newest first)
+    const tb = $("log"); tb.innerHTML = "";
+    rows.slice(-12).reverse().forEach(r => {
+      const tr = document.createElement("tr");
+      const lvl = r.level >= 2 ? '<span class="tag bad">ALERT</span>' : r.level === 1 ? '<span class="tag warn">Pre-alert</span>' : '<span class="tag ok">OK</span>';
+      const cells = [new Date(r.t).toLocaleTimeString(), r.bpm > 0 ? Math.round(r.bpm) + (r.q < CFG.hrMinQuality ? " (weak)" : "") : "-",
+        fmt(r.fsr, 2) + " V", fmt(r.acc, 2) + " g", fmt(r.gyro, 0), lvl, reasons(r.code) || "-"];
+      cells.forEach((c, i) => { const td = document.createElement("td"); if (i === 5) td.innerHTML = c; else td.textContent = c; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  } catch (e) {
+    $("err").style.display = "block";
+    $("err").textContent = "Could not load data: " + e.message;
+    setPill("warn", "Offline");
+  }
+}
+refresh();
+setInterval(refresh, CFG.refreshMs);
+</script>
+</body>
+</html>
